@@ -1,26 +1,48 @@
 import random 
 from socket import *
+import time
 
-# Criar um socket UDP
-serverSocket = socket(AF_INET, SOCK_DGRAM)  # inet - ipv4 , sock_dgram - udp
+serverSocket = socket(AF_INET, SOCK_DGRAM) 
 
-# Atribuir endereço IP e número da porta ao socket
-#O '' significa que o servidor aceita pacotes destinados a qualquer endereço IP da própria máquina.
 serverSocket.bind(('', 12000))
 
+serverSocket.settimeout(10)
+
+# ----- Estado do monitoramento de Heartbeat -----
+expected_seq = 1
+last_receive_time = None
+
 while True:
-    # Gerar um número aleatório entre 0 e 10
-    rand = random.randint(0, 10)
+    try:
+        message, address = serverSocket.recvfrom(1024)
+        parts = message.decode().split()
 
-    # Receber o pacote do cliente junto com o endereço de origem, recvfrom-receber um datagrama UDP , recebe mensagem e endereço do cliente
-    message, address = serverSocket.recvfrom(1024)
+        if parts[0] == 'Ping':
 
-    #colocar a mensagem recebida em maiúsculas
-    message = message.upper()
+            rand = random.randint(0, 10)
 
-    # se o número aleatório for menor que 4, considerar o pacote perdido e não enviar uma resposta
-    if rand < 4:
-        continue
+            if rand >= 4:
+                serverSocket.sendto(message.upper(), address)
 
-    # caso contrário, o servidor responde, sendto envia a mensagem para o endereço do cliente
-    serverSocket.sendto(message, address) 
+        elif parts[0] == 'Heartbeat':
+
+            seq = int(parts[1])
+            receive_time = time.time()
+
+            if seq > expected_seq:
+                print(f'Pacote perdido: {seq - expected_seq}')
+
+
+            if last_receive_time is not None:  #Recebimento anterior existe
+                intervalo = receive_time - last_receive_time
+                print(f'Heartbeat {seq} | intervalo: {intervalo:.3f}s')
+            else:
+                print(f'Heartbeat {seq} recebido')
+
+            last_receive_time = receive_time
+            expected_seq = seq + 1
+
+    except timeout:
+        print('Cliente pode ter parado de enviar Heartbeats.')
+        expected_seq = 1
+        last_receive_time = None

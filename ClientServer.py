@@ -1,66 +1,73 @@
 import time
 from socket import *
 
-# Criar socket UDP, AF_INET - IPv4, SOCK_DGRAM - UDP
-client_socket = socket(AF_INET, SOCK_DGRAM)
-
-# Atribuir um tempo limite de 1 segundo para o socket
-client_socket.settimeout(1)
-
-# Definir o servidor
 serverName = '127.0.0.1'
-serverPort = 12000  # porta definida no servidor
+serverPort = 12000
 
-rtts = []  # Lista para armazenar os tempos de ida e volta (RTTs)
+clientSocket = socket(AF_INET, SOCK_DGRAM)
 
-lost_packets = 0
+# ---------- PING ----------
+clientSocket.settimeout(1)
 
-for i in range(1, 11):
+rtts = []
+total = 10
 
-    # Guarda o horário atual de envio
+for i in range(1, total + 1):
+
     send_time = time.time()
-
-    # Cria a mensagem e codifica em bytes
     message = f'Ping {i} {send_time}'.encode()
 
-    # Envia a mensagem para o servidor
-    client_socket.sendto(message, (serverName, serverPort))
+    clientSocket.sendto(message, (serverName, serverPort))
 
     try:
-        # Aguarda a resposta do servidor
-        message, serverAddress = client_socket.recvfrom(1024)
+        message, serverAddress = clientSocket.recvfrom(1024)
 
-        # Guarda o horário em que a resposta chegou
-        receive_time = time.time()
-
-        # Exibe a resposta do servidor
-        print(message.decode())
-
-        # Calcula o RTT tempo de ida e volta (Round Trip Time)
-        rtt = receive_time - send_time
-
-        # Armazena o RTT na lista
+        rtt = time.time() - send_time
         rtts.append(rtt)
 
-        # Exibe o RTT
-        print(f"RTT: {rtt:.6f} segundos")
+        print(f'Ping {i}: {message.decode()}')
+        print(f'RTT: {rtt:.6f} segundos')
 
     except timeout:
-        # Se passar de 1 segundo sem resposta
-        print("Request timed out")
-        lost_packets += 1
+        print('Request timed out')
 
-# Calcula as estatísticas
+
+# ---------- ESTATÍSTICAS ----------
+#recebidos
+received = len(rtts)
+#perdidos
+lost = total - received
+
+print('\n--- Estatísticas ---')
+print(f'Enviados: {total}')
+print(f'Recebidos: {received}')
+print(f'Perdidos: {lost}')
+print(f'Perda: {lost / total * 100:.1f}%')
+
 if rtts:
-    min_rtt = min(rtts)
-    max_rtt = max(rtts)
-    avg_rtt = sum(rtts) / len(rtts)
+    print(f'Menor RTT: {min(rtts):.6f} segundos')
+    print(f'Maior RTT: {max(rtts):.6f} segundos')
+    print(f'RTT médio: {sum(rtts) / len(rtts):.6f} segundos \n')
 
-    packet_loss = (lost_packets / 10) * 100
 
-# Exibe os resultados finais 
-print("\n--- Estatísticas ---")
-print(f"RTT mínimo: {min_rtt:.6f} segundos") 
-print(f"RTT máximo: {max_rtt:.6f} segundos") 
-print(f"RTT médio: {avg_rtt:.6f} segundos") 
-print(f"Perda de pacotes: {packet_loss:.2f}%")
+# ---------- HEARTBEAT ----------
+clientSocket.settimeout(None)
+
+for i in range(1, 16):
+
+    if i == 5:
+        print('Heartbeat 5 perdido')
+        time.sleep(1)
+
+        continue
+
+    send_time = time.time()
+    message = f'Heartbeat {i} {send_time}'.encode()
+
+    clientSocket.sendto(message, (serverName, serverPort))
+
+    print(f'Heartbeat {i} enviado')
+
+    time.sleep(1)
+
+clientSocket.close()
